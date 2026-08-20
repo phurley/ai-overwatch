@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
+$LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "overwatch"
 
 workflow_file = ARGV.fetch(0) do
@@ -16,5 +17,9 @@ end
 
 workflow.agents.each do |agent|
   dependencies = agent.dependencies.empty? ? "" : " <- #{agent.dependencies.join(', ')}"
-  puts "#{agent.name} (#{agent.model})#{dependencies}"
+  puts "agent #{agent.name} (#{agent.model} via #{agent.runner})#{dependencies}"
+end
+
+workflow.tasks.each do |task|
+  puts "task #{task.name}: #{task.agents.join(', ')}"
 end

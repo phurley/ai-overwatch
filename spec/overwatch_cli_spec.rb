@@ -8,6 +8,6 @@ RSpec.describe "overwatch" do
     output, status = Open3.capture2e(File.expand_path("../exe/overwatch", __dir__), workflow)
 
     expect(status).to be_success
-    expect(output).to eq("researcher (gpt-5)\nwriter (gpt-5) <- researcher\n")
+    expect(output).to eq("agent researcher (codex via cmux)\nagent writer (claude via herdr) <- researcher\ntask briefing: researcher, writer\n")
   end
 end
