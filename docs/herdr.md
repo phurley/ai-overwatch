@@ -34,9 +34,12 @@ end
 ```
 
 Without `remote`, Overwatch should control the local Herdr session and require
-`HERDR_ENV=1`. With `remote`, the runner should use Herdr's `--remote` transport;
-`session` selects the named persistent session. `config_path` maps to
-`HERDR_CONFIG_PATH` in the environment where the Herdr server runs.
+`HERDR_ENV=1`. Herdr's `--remote` flag attaches the interactive application and
+cannot prefix control subcommands. With `remote`, Overwatch therefore runs the
+same control commands through `ssh <remote> ...`; `session` selects the named
+persistent session on that host. `config_path` maps to `HERDR_CONFIG_PATH` in
+the remote command environment. Shutdown closes only the pane Overwatch created
+and leaves the persistent Herdr session running.
 
 Source: local `herdr --help`, `herdr --skill`, `herdr agent start --help`,
 `herdr agent prompt --help`, and `herdr pane split --help`; official

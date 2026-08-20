@@ -34,6 +34,9 @@ RSpec.describe Overwatch::TaskRuntime do
       model :standard do
         cli :codex
         model "gpt-5"
+        thinking :high
+        level :senior
+        permissions :read_only
       end
 
       agent :worker do
@@ -44,9 +47,11 @@ RSpec.describe Overwatch::TaskRuntime do
 
       agent :reviewer do
         model :standard
+        goal "Review the work"
       end
 
       task :example do
+        goal "Complete the example"
         agents :worker, :reviewer
         run(&body)
       end

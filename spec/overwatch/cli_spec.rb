@@ -33,7 +33,7 @@ RSpec.describe Overwatch::CLI do
 
   it "runs a named task through an injected runtime" do
     execution = Overwatch::Awaitable.resolved("brief complete")
-    runtime = instance_double("Overwatch::TaskRuntime", run_async: execution)
+    runtime = instance_double("Overwatch::TaskRuntime", run_async: execution, shutdown: true)
     factory = ->(_workflow) { runtime }
     out = StringIO.new
 
@@ -45,6 +45,7 @@ RSpec.describe Overwatch::CLI do
     expect(status).to eq(0)
     expect(out.string).to eq("brief complete\n")
     expect(runtime).to have_received(:run_async).with(:briefing)
+    expect(runtime).to have_received(:shutdown)
   end
 
   it "returns a usage error for missing arguments and unknown commands" do

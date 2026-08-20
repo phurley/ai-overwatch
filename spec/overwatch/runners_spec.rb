@@ -45,8 +45,11 @@ RSpec.describe Overwatch::Runners do
           "CMUX_SOCKET_PASSWORD" => "secret"
         }
       )
-      expect(shell.calls.last[:command]).to eq(
-        ["cmux", "send", "--workspace", "workspace:3", "Find the cause\n"]
+      expect(shell.calls.last[:command].take(4)).to eq(
+        ["cmux", "send", "--workspace", "workspace:3"]
+      )
+      expect(shell.calls.last[:command].last).to include(
+        "Find the cause", "Completion token: `OVERWATCH_TURN_COMPLETE turn:1 status=0`"
       )
     end
 
@@ -68,8 +71,11 @@ RSpec.describe Overwatch::Runners do
         name: :local, kind: :herdr, session: "overwatch",
         environment: {}, options: {}
       )
-      shell = RecordingShell.new('{"result":{"pane":{"pane_id":"w1:p2"}}}', "")
-      adapter = described_class.build(config, shell: shell, environment: {})
+      shell = RecordingShell.new(
+        '{"result":{"pane":{"pane_id":"w1:p2"}}}', "",
+        '{"result":{"state":"done","turn_id":"turn-1"}}'
+      )
+      adapter = described_class.build(config, shell: shell, environment: { "HERDR_ENV" => "1" })
 
       session = adapter.launch(
         agent_name: :reviewer, cli: :claude,
@@ -86,7 +92,7 @@ RSpec.describe Overwatch::Runners do
          "--kind", "claude", "--pane", "w1:p2", "--", "--model", "opus"]
       )
       expect(shell.calls[2][:command]).to eq(
-        ["herdr", "--session", "overwatch", "agent", "prompt", "reviewer", "Review this"]
+        ["herdr", "--session", "overwatch", "agent", "prompt", "reviewer", "Review this", "--wait"]
       )
     end
 
@@ -100,10 +106,11 @@ RSpec.describe Overwatch::Runners do
 
       adapter.launch(agent_name: :worker, cli: :codex, command: ["codex"], cwd: "/work")
 
-      expect(shell.calls.first[:command].take(5)).to eq(
-        ["herdr", "--remote", "agent@example.com", "--session", "ai"]
+      expect(shell.calls.first[:command].take(2)).to eq(["ssh", "agent@example.com"])
+      expect(shell.calls.first[:command].fetch(2)).to include(
+        "HERDR_CONFIG_PATH=/etc/herdr.toml", "herdr --session ai pane split"
       )
-      expect(shell.calls.first[:env]).to eq("HERDR_CONFIG_PATH" => "/etc/herdr.toml")
+      expect(shell.calls.first[:env]).to eq({})
     end
   end
 

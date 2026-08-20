@@ -68,4 +68,22 @@ RSpec.describe Overwatch::Clients do
       logs
     PROMPT
   end
+
+  it "uses an AgentResult's semantic value when chaining one turn into another" do
+    agent = Overwatch::Agent.new(
+      name: :writer, model: :profile, goal: "Write the answer",
+      instructions: [], dependencies: []
+    )
+    result = Overwatch::AgentResult.new(
+      value: { "facts" => ["one", "two"] }, raw_log: "private chain of thought",
+      status: :succeeded, agent: :researcher, runner: :desktop,
+      session_id: "w1", turn_id: "t1", started_at: Time.now,
+      finished_at: Time.now, metadata: {}
+    )
+
+    prompt = described_class.prompt(agent, prompt: "Draft from the research", input: result)
+
+    expect(prompt).to include("Input:\n{\"facts\":[\"one\",\"two\"]}")
+    expect(prompt).not_to include("#<Overwatch::AgentResult", "private chain of thought")
+  end
 end

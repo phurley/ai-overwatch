@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "json"
+require "open3"
+
 module Overwatch
   class CLI
     USAGE = <<~TEXT.freeze
@@ -10,6 +13,8 @@ module Overwatch
     TEXT
 
     def self.run(arguments, out: $stdout, err: $stderr, runtime_factory: nil)
+      runtime = nil
+      runtime_shutdown = false
       command, workflow_path, task_name = arguments
       return usage(err) unless valid_arguments?(command, workflow_path, task_name)
 
@@ -21,15 +26,28 @@ module Overwatch
       when "inspect"
         inspect_workflow(workflow, out)
       when "run"
-        runtime = (runtime_factory || default_runtime_factory).call(workflow)
+        runtime = if runtime_factory
+                    runtime_factory.call(workflow)
+                  else
+                    default_runtime_factory.call(
+                      workflow, cwd: File.dirname(File.expand_path(workflow_path)), output: out
+                    )
+                  end
         result = runtime.run_async(task_name.to_sym).await
-        out.puts result unless result.nil?
+        print_result(result, out)
       end
 
       0
+    rescue Interrupt
+      best_effort_shutdown(runtime, "interrupt") if runtime.respond_to?(:shutdown)
+      runtime_shutdown = true
+      err.puts "interrupted"
+      130
     rescue StandardError => error
       err.puts "error: #{error.message}"
       1
+    ensure
+      best_effort_shutdown(runtime) if runtime && !runtime_shutdown
     end
 
     def self.valid_arguments?(command, workflow_path, task_name)
@@ -76,9 +94,31 @@ module Overwatch
     end
     private_class_method :inspect_workflow
 
+    def self.print_result(result, out)
+      value = result.is_a?(AgentResult) ? result.value : result
+      return if value.nil?
+
+      out.puts(value.is_a?(Hash) || value.is_a?(Array) ? JSON.generate(value) : value)
+    end
+    private_class_method :print_result
+
+    def self.best_effort_shutdown(runtime, reason = nil)
+      runtime.shutdown(reason)
+    rescue StandardError
+      nil
+    end
+    private_class_method :best_effort_shutdown
+
     def self.default_runtime_factory
-      lambda do |_workflow|
-        raise NotImplementedError, "run requires a configured runtime dispatcher"
+      lambda do |workflow, cwd:, output:|
+        shell = lambda do |argv, env: {}|
+          stdout, stderr, status = Open3.capture3(env, *argv)
+          Struct.new(:stdout, :stderr, :status, keyword_init: true).new(
+            stdout: stdout, stderr: stderr, status: status.exitstatus
+          )
+        end
+        dispatcher = Dispatcher.new(workflow, cwd: cwd, shell: shell)
+        TaskRuntime.new(workflow, dispatcher: dispatcher, output: output)
       end
     end
     private_class_method :default_runtime_factory

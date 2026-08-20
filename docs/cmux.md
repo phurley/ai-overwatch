@@ -20,6 +20,13 @@ returns terminal text, with optional scrollback. cmux also exposes agent hook
 commands (`cmux hooks setup <agent>`), but an initial Overwatch runner should
 use the generic workspace, send, and read primitives for every client.
 
+For the initial generic integration, Overwatch adds a unique completion-token
+instruction to each prompt and polls scrollback until that exact turn token is
+printed. It retains a per-session screen boundary, so an earlier turn's token
+or output cannot complete a later turn. This works without changing the user's
+global cmux hook configuration; a future event-stream adapter can use
+preinstalled cmux agent hooks for stronger lifecycle detection.
+
 Configure a particular cmux instance in the DSL with:
 
 ```ruby

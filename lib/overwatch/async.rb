@@ -226,6 +226,30 @@ module Overwatch
       result
     end
 
+    # Waits for every input to reach any terminal state. Unlike `all`, failures
+    # and cancellations are collected as Completion values rather than causing
+    # the combined operation to fail fast.
+    def settled(*operations)
+      return Awaitable.resolved([]) if operations.empty?
+
+      result = Awaitable.new
+      completions = Array.new(operations.length)
+      remaining = operations.length
+      lock = Mutex.new
+
+      operations.each_with_index do |operation, index|
+        operation.on_complete do |completion|
+          values = lock.synchronize do
+            completions[index] = completion
+            remaining -= 1
+            completions.dup if remaining.zero?
+          end
+          result.resolve(values) if values
+        end
+      end
+      result
+    end
+
     def after(seconds)
       raise ArgumentError, "duration must be non-negative" if seconds.negative?
 

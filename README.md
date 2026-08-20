@@ -44,6 +44,10 @@ Overwatch.define do
     model :deep_codex
     goal "Find the key facts."
     instructions "Cite primary sources and distinguish facts from inference."
+
+    result :json do |log|
+      log[/<result>(.*?)<\/result>/m, 1]
+    end
   end
 
   agent :writer do
@@ -108,7 +112,9 @@ default unless its block contains `runner :another_runner`.
 
 Runner blocks support the shared `env` and `option` escape hatches in addition
 to the named settings shown above. Passwords should be referenced by environment
-variable name with `socket_password_env`, never embedded in the workflow.
+variable name with `socket_password_env`, never embedded in the workflow. A
+runner-level `cwd` overrides the workflow file's directory as the checkout root
+for every agent using that runner.
 
 `model` captures the CLI client, client-specific model identifier, thinking
 level, role level, permissions, and an optional runner override. Model
@@ -116,9 +122,25 @@ definitions are reusable: the model's symbolic name is what an agent references.
 `cli` must be one of `:claude`, `:codex`, `:cursor`, `:omp`, or `:opencode`. An
 `agent` adds its goal, instructions, and dependencies.
 
-The DSL validates runner/client names, model references, and task assignments.
-The async task runtime is implemented; the remaining 0.1 integration is the
-default live dispatcher that connects task turns to the runner adapters.
+An agent can also declare how its completed terminal log becomes a task value:
+
+```ruby
+result(:boolean) { |log| log.lines.last&.strip == "APPROVED" }
+result(:json)    { |log| log[/<result>(.*?)<\/result>/m, 1] }
+result(:string)  { |log| log[/FINAL: (.+)/, 1] }
+result :none
+```
+
+Without `result`, the complete log is returned as a string. Boolean parsers
+must return exactly `true`, `false`, or `nil`; JSON parsers may return JSON text
+or a JSON-compatible Ruby value; string parsers return a string or `nil`.
+`:none` is useful when a completed turn intentionally has no semantic value.
+Runner and infrastructure failures reject the awaitable rather than being
+silently converted to `nil`.
+
+The DSL validates required configuration, runner/client capabilities,
+references, dependency cycles, and task assignments. The async task runtime and
+live cmux/Herdr dispatcher are implemented for the 0.1 contract.
 
 ## Task execution
 
@@ -181,12 +203,20 @@ The important runtime contracts are:
 
 - `dispatch` is eager and returns `Awaitable<Result>`. The handle represents
   exactly one agent turn and owns its eventual output and status.
+- A successful dispatch returns an `AgentResult`. Its parsed Ruby value is
+  available through `result.value`; it also retains the raw log, agent, runner,
+  session/turn IDs, timing, status, and runner metadata. Passing an
+  `AgentResult` as another dispatch's `input:` automatically passes its semantic
+  value, encoding hashes and arrays as JSON.
 - `await handle, timeout:` suspends the current task without blocking the
   scheduler. A failed operation raises its error at the `await` point. Timing
   out stops that wait but does not silently cancel the agent turn.
 - `all(*handles)` resolves when every input succeeds and preserves input order.
   `any(*handles)` resolves on the first terminal input and returns its source
   along with its value or error.
+- `settled(*handles)` waits for every input and returns ordered `Completion`
+  objects, allowing parallel success, failure, and timeout handling without
+  fail-fast behavior.
 - `on_complete handle` registers a once-only callback for success, failure, or
   cancellation. Its `Completion` argument has `status`, `value`, and `error`.
   Registering a callback does not consume or await the handle.
@@ -211,3 +241,18 @@ Runner notes: [cmux](docs/cmux.md) · [herdr](docs/herdr.md)
 
 Client notes: [Claude](docs/claude.md) · [Codex](docs/codex.md) ·
 [Cursor](docs/cursor.md) · [OMP](docs/omp.md) · [OpenCode](docs/opencode.md)
+
+## Releasing
+
+Push a tag matching the version in `lib/overwatch/version.rb`:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow runs the test suite, publishes the gem to RubyGems.org,
+and creates a GitHub Release with the built `.gem` attached. RubyGems trusted
+publishing must be configured once with owner `phurley`, repository
+`ai-overwatch`, workflow `release.yml`, environment `release`, and gem name
+`ai-overwatch`.

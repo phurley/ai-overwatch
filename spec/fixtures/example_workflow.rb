@@ -23,6 +23,8 @@ Overwatch.define do
     runner :cloud_herdr
     cli :claude
     model "opus"
+    thinking :high
+    level :editor
     permissions :workspace_write
   end
 

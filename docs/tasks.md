@@ -49,18 +49,53 @@ operation can be awaited more than once.
 turn = dispatch :researcher,
                 prompt: "Find the root cause",
                 input: prior_result,
+                timeout: 900,
                 metadata: { issue: 42 }
 result = await turn
 ```
 
 `dispatch` starts one turn on one named agent and returns
-`Awaitable<AgentResult>`. `AgentResult` should include the text result, agent,
-runner, session/turn identifiers, timing, and raw client metadata. An agent name
+`Awaitable<AgentResult>`. `AgentResult` includes the parsed value, raw log,
+agent, runner, session/turn identifiers, timing, and raw client metadata. An agent name
 must not stand in for a turn handle: the handle removes ambiguity when an agent
 has several turns.
 
+## Agent result parsers
+
+An agent optionally converts its complete captured terminal log into a typed
+semantic value:
+
+```ruby
+agent :reviewer do
+  model :review_model
+  goal "Review independently"
+
+  result :boolean do |log|
+    log.lines.last&.strip == "APPROVED"
+  end
+end
+```
+
+The supported declarations are `:boolean`, `:json`, `:string`, and `:none`.
+Boolean and JSON declarations require a parser block. String declarations may
+omit the block to return the complete log unchanged. `:none` takes no block and
+always produces `nil`. A parser for any value-producing type may return `nil`
+to represent a completed turn with no semantic result. Malformed or incorrectly
+typed values raise `Overwatch::ResultParseError` without embedding the complete,
+possibly-sensitive log in the error message.
+
+Task code reads the Ruby value with `result.value`. JSON objects become hashes
+with string keys and JSON arrays become Ruby arrays. `input: result` is shorthand
+for passing `result.value` to the next agent; structured values are encoded as
+JSON in that agent's prompt.
+
 The runtime uses a per-agent FIFO queue: one agent processes one turn at a time,
 while different agents may run concurrently.
+
+`timeout:` is a runner-enforced turn deadline. On timeout the dispatch fails
+with `Overwatch::TimeoutError`, the uncertain runner session is stopped, and a
+later turn launches a fresh session. This differs from `await(..., timeout:)`,
+which limits only that Ruby waiter and deliberately leaves the operation alive.
 
 ## Composition
 
@@ -70,6 +105,7 @@ two = dispatch :researcher, prompt: "Approach two"
 
 results = await all(one, two), timeout: 600
 winner = await any(one, two, after(60))
+completions = await settled(one, two), timeout: 600
 ```
 
 `all` succeeds with an ordered array after every input succeeds and fails fast
@@ -77,6 +113,10 @@ when an input fails. It does not cancel remaining inputs. `any` completes when
 the first input reaches any terminal state and returns a race result containing
 `source`, `status`, `value`, and `error`, so a timer cannot be confused with an
 agent result.
+
+`settled` waits for every input to reach any terminal state, preserves input
+order, and always succeeds with `Completion` objects. It is useful when parallel
+reviewers must both be observed even when one fails or times out.
 
 ## Completion callbacks
 

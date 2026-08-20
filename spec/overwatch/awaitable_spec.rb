@@ -138,6 +138,26 @@ RSpec.describe Overwatch::Async do
     expect { described_class.any.await }.to raise_error(ArgumentError, /at least one/)
   end
 
+  it "settled waits for every terminal state and preserves input order without failing fast" do
+    succeeded = Overwatch::Awaitable.new
+    failed = Overwatch::Awaitable.new
+    cancelled = Overwatch::Awaitable.new
+    combined = described_class.settled(succeeded, failed, cancelled)
+
+    failed.reject(ArgumentError.new("bad"))
+    succeeded.resolve("good")
+    expect(combined).to be_pending
+    cancelled.cancel("stopped")
+
+    expect(combined.await.map(&:status)).to eq(%i[succeeded failed cancelled])
+    expect(combined.await.fetch(0).value).to eq("good")
+    expect(combined.await.fetch(1).error).to be_a(ArgumentError)
+  end
+
+  it "settled resolves an empty input to an empty array" do
+    expect(described_class.settled.await).to eq([])
+  end
+
   it "creates duration and wall-clock awaitables" do
     start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     described_class.after(0.01).await

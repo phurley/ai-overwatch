@@ -15,6 +15,8 @@ module Overwatch
       @queues = Hash.new { |hash, agent| hash[agent] = [] }
       @running = {}
       @queue_lock = Mutex.new
+      @shutdown = false
+      @executions = []
     end
 
     def run(name)
@@ -22,10 +24,13 @@ module Overwatch
     end
 
     def run_async(name)
+      raise ShutdownError, "Task runtime has been shut down" if shut_down?
       task = @workflow.tasks.find { |candidate| candidate.name == name }
       raise ArgumentError, "Unknown task: #{name}" unless task
 
       execution = Awaitable.new
+      @queue_lock.synchronize { @executions << execution }
+      execution.on_complete { @queue_lock.synchronize { @executions.delete(execution) } }
       ready = Queue.new
       context = TaskContext.new(self, task, ready)
 
@@ -46,12 +51,47 @@ module Overwatch
       execution
     end
 
+    def shutdown(reason = nil)
+      executions, queued = @queue_lock.synchronize do
+        return false if @shutdown
+
+        @shutdown = true
+        queued_operations = @queues.values.flat_map do |items|
+          items.map { |_payload, operation| operation }
+        end
+        @queues.clear
+        [@executions.dup, queued_operations]
+      end
+      begin
+        @dispatcher.shutdown if @dispatcher.respond_to?(:shutdown)
+      rescue StandardError
+        # Runtime-owned operations still need to settle even when one runner
+        # cannot be shut down cleanly.
+        nil
+      end
+      queued.each { |operation| operation.cancel(reason || "shutdown") if operation.pending? }
+      executions.each { |execution| execution.cancel(reason || "shutdown") if execution.pending? }
+      true
+    end
+
     def dispatch(task, agent_name, request)
       agent = agent_for(task, agent_name)
       operation = Awaitable.new
-      payload = { agent: agent.name, goal: agent.goal, instructions: agent.instructions }.merge(request)
+      if shut_down?
+        operation.cancel("shutdown")
+        return operation
+      end
+      payload = {
+        agent: agent.name, goal: agent.goal, instructions: agent.instructions,
+        task: task.name, task_goal: task.goal, task_instructions: task.instructions,
+        context: task.context, success_criteria: task.success_criteria
+      }.merge(request)
 
       @queue_lock.synchronize do
+        if @shutdown
+          operation.cancel("shutdown")
+          return operation
+        end
         @queues[agent.name] << [payload, operation]
         start_next_locked(agent.name) unless @running[agent.name]
       end
@@ -69,6 +109,10 @@ module Overwatch
 
     private
 
+    def shut_down?
+      @queue_lock.synchronize { @shutdown }
+    end
+
     def agent_for(task, name)
       agent = @workflow.agents.find { |candidate| candidate.name == name }
       unless agent && task.agents.include?(name)
@@ -79,6 +123,8 @@ module Overwatch
     end
 
     def start_next_locked(agent_name)
+      return if @shutdown
+
       item = @queues[agent_name].shift
       return unless item
 
@@ -128,7 +174,9 @@ module Overwatch
     end
 
     def verify(agent, **request)
-      dispatch(agent, **request.merge(response: :boolean)).map { |value| boolean!(value) }
+      dispatch(agent, **request.merge(response: :boolean)).map do |value|
+        boolean!(value.is_a?(AgentResult) ? value.value : value)
+      end
     end
 
     def keyword(*agents, pattern:, match: :any)
@@ -154,6 +202,11 @@ module Overwatch
     def any(*operations)
       ready!
       Async.any(*operations)
+    end
+
+    def settled(*operations)
+      ready!
+      Async.settled(*operations)
     end
 
     def after(seconds)

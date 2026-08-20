@@ -7,6 +7,7 @@ RSpec.describe Overwatch::Workflow do
     workflow = Overwatch.define do
       runner :local_cmux do
         kind :cmux
+        cwd "/workspaces/game"
         socket_path "/tmp/cmux.sock"
         socket_password_env "CMUX_PASSWORD"
         window "window:1"
@@ -31,6 +32,8 @@ RSpec.describe Overwatch::Workflow do
         runner :cloud_herdr
         cli :claude
         model "opus"
+        thinking :high
+        level :editor
         permissions :workspace_write
       end
 
@@ -52,6 +55,7 @@ RSpec.describe Overwatch::Workflow do
       name: :cloud_herdr, kind: :herdr, remote: "agent@example.com",
       session: "overwatch"
     )
+    expect(workflow.runners.first.cwd).to eq("/workspaces/game")
     expect(workflow.runner_for(:deep_codex).name).to eq(:local_cmux)
     expect(workflow.runner_for(:editor_claude).name).to eq(:cloud_herdr)
     expect(workflow.models.first).to have_attributes(
@@ -72,10 +76,15 @@ RSpec.describe Overwatch::Workflow do
 
       model :open_code do
         cli :opencode
+        model "anthropic/opus"
+        thinking :high
+        level :senior
+        permissions :read_only
       end
 
       agent :researcher do
         model :open_code
+        goal "Research the brief"
       end
 
       task :briefing do
@@ -131,6 +140,10 @@ RSpec.describe Overwatch::Workflow do
 
       model :worker do
         cli :cursor
+        model "sonnet-4-thinking"
+        thinking :high
+        level :senior
+        permissions :read_only
       end
     end
 
