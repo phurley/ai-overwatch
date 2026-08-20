@@ -57,6 +57,39 @@ Overwatch.define do
     agents :researcher, :writer
     context "The repository and its issue tracker are the source of truth."
     success_when "Claims are cited and open questions are explicit."
+
+    run do
+      research = dispatch(
+        :researcher,
+        prompt: "Find the facts needed for the decision brief."
+      )
+
+      on_complete research do |completion|
+        log "research: #{completion.status}"
+      end
+
+      facts = await research, timeout: 600
+
+      draft = dispatch(
+        :writer,
+        prompt: "Write a concise, decision-ready brief.",
+        input: facts
+      )
+
+      brief = await draft, timeout: 600
+      approved = await(
+        verify(
+          :researcher,
+          prompt: "Are all claims supported and open questions explicit?",
+          input: brief
+        ),
+        timeout: 300
+      )
+
+      raise "The brief failed verification" unless approved
+
+      brief
+    end
   end
 end
 ```
@@ -64,7 +97,7 @@ end
 Inspect a workflow with:
 
 ```sh
-bundle exec overwatch workflow.rb
+bundle exec overwatch inspect workflow.rb
 ```
 
 `runner` describes a particular terminal environment, not merely a runner kind.
@@ -83,10 +116,11 @@ definitions are reusable: the model's symbolic name is what an agent references.
 `cli` must be one of `:claude`, `:codex`, `:cursor`, `:omp`, or `:opencode`. An
 `agent` adds its goal, instructions, and dependencies.
 
-The DSL validates runner/client names, model references, and task assignments,
-but does not launch agents yet.
+The DSL validates runner/client names, model references, and task assignments.
+The async task runtime is implemented; the remaining 0.1 integration is the
+default live dispatcher that connects task turns to the runner adapters.
 
-## Task runtime direction
+## Task execution
 
 A task needs to be an executable Ruby procedure, not merely a static list of
 agents. The `run` block is therefore captured when the workflow loads and will
@@ -97,7 +131,7 @@ The first-pass API treats every asynchronous operation as an awaitable. Calling
 `dispatch` starts the agent turn immediately; `await` suspends this task until
 the operation completes while other tasks and agents continue running.
 
-The proposed API looks like this:
+The same API supports ordinary Ruby loops and retries:
 
 ```ruby
 task :repair_issues do
@@ -164,10 +198,9 @@ The important runtime contracts are:
 - Iteration, branching, retries, collections, and error handling remain normal
   Ruby (`each`, `times`, `until`, `break`, `raise`).
 
-Before implementing this runtime, the remaining decisions are cancellation,
-whether dispatches to one agent are queued or rejected while it is busy,
-durable resume after process restart, and how task-local outputs become inputs
-to downstream tasks.
+The current runtime queues turns for a busy agent in FIFO order and permits
+different agents to work concurrently. Explicit cancellation, durable resume,
+and task-to-task output wiring remain future work.
 
 The complete first-pass contract is in [docs/tasks.md](docs/tasks.md).
 

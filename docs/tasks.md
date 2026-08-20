@@ -18,7 +18,7 @@ task :brief do
 
     facts = await research, timeout: 600
     draft = await dispatch(:writer, prompt: "Write from these facts", input: facts)
-    publish draft
+    draft
   end
 end
 ```
@@ -35,7 +35,7 @@ An awaitable has a stable ID and one terminal state:
 - `failed`, with an error
 - `cancelled`, with a cancellation reason
 
-`await operation, timeout: 300` suspends only the current task fiber. It returns
+`await operation, timeout: 300` suspends only the current task thread. It returns
 the success value or raises the failure/cancellation at that procedural point.
 A timeout raises `Overwatch::TimeoutError` for the waiter but leaves the
 underlying operation running. Explicit cancellation will be a separate API.
@@ -59,9 +59,8 @@ runner, session/turn identifiers, timing, and raw client metadata. An agent name
 must not stand in for a turn handle: the handle removes ambiguity when an agent
 has several turns.
 
-The runtime still needs a policy for dispatching to an agent that is already
-busy. The likely default is a per-agent FIFO queue with an explicit
-`busy: :reject` option for callers that require immediate execution.
+The runtime uses a per-agent FIFO queue: one agent processes one turn at a time,
+while different agents may run concurrently.
 
 ## Composition
 
@@ -93,10 +92,10 @@ end
 
 `on_complete` registers a once-only observer and returns the original awaitable.
 It fires for every terminal status, including a status reached before callback
-registration. The callback runs on the task scheduler and should do brief work;
+registration. The callback is scheduled asynchronously and should do brief work;
 it may dispatch more operations, but long procedural work belongs after an
-`await` in a task body. Callback errors are reported to the task runtime and do
-not change the observed operation's result.
+`await` in a task body. Callback errors do not change the observed operation's
+result.
 
 ## Boolean verification
 
