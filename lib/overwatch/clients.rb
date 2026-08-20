@@ -57,7 +57,7 @@ module Overwatch
       identity = ["Agent: #{agent.name}", "Goal: #{agent.goal}"]
 
       unless agent.instructions.nil? || agent.instructions.empty?
-        identity << "Instructions:\n#{agent.instructions.map { |instruction| "- #{instruction}" }.join("\n")}" 
+        identity << "Instructions:\n#{agent.instructions.map { |instruction| "- #{instruction}" }.join("\n")}"
       end
 
       sections = [identity.join("\n"), "Task:\n#{prompt}"]
