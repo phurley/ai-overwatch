@@ -4,22 +4,4 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "overwatch"
 
-workflow_file = ARGV.fetch(0) do
-  warn "Usage: overwatch WORKFLOW.rb"
-  exit 1
-end
-
-workflow = TOPLEVEL_BINDING.eval(File.read(workflow_file), workflow_file)
-unless workflow.is_a?(Overwatch::Workflow)
-  warn "#{workflow_file} must return an Overwatch workflow."
-  exit 1
-end
-
-workflow.agents.each do |agent|
-  dependencies = agent.dependencies.empty? ? "" : " <- #{agent.dependencies.join(', ')}"
-  puts "agent #{agent.name} (#{agent.model} via #{agent.runner})#{dependencies}"
-end
-
-workflow.tasks.each do |task|
-  puts "task #{task.name}: #{task.agents.join(', ')}"
-end
+exit Overwatch::CLI.run(ARGV)

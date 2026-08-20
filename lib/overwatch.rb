@@ -2,6 +2,11 @@
 
 require_relative "overwatch/version"
 require_relative "overwatch/workflow"
+require_relative "overwatch/clients"
+require_relative "overwatch/runners"
+require_relative "overwatch/async"
+require_relative "overwatch/task_runtime"
+require_relative "overwatch/cli"
 
 module Overwatch
   def self.define(&block)

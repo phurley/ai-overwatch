@@ -22,6 +22,22 @@ runner must check `HERDR_ENV=1`; otherwise report that Herdr control is
 unavailable. IDs returned by Herdr (`w1`, `w1:t1`, `w1:p1`) are opaque and
 should be retained rather than inferred.
 
+Configure a local or remote Herdr session in the DSL with:
+
+```ruby
+runner :cloud do
+  kind :herdr
+  remote "agent@builder.example.com"
+  session "overwatch"
+  config_path "/etc/herdr/config.toml"
+end
+```
+
+Without `remote`, Overwatch should control the local Herdr session and require
+`HERDR_ENV=1`. With `remote`, the runner should use Herdr's `--remote` transport;
+`session` selects the named persistent session. `config_path` maps to
+`HERDR_CONFIG_PATH` in the environment where the Herdr server runs.
+
 Source: local `herdr --help`, `herdr --skill`, `herdr agent start --help`,
 `herdr agent prompt --help`, and `herdr pane split --help`; official
 [agent guide](https://herdr.dev/agent-guide.md).

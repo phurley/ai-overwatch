@@ -20,5 +20,22 @@ returns terminal text, with optional scrollback. cmux also exposes agent hook
 commands (`cmux hooks setup <agent>`), but an initial Overwatch runner should
 use the generic workspace, send, and read primitives for every client.
 
+Configure a particular cmux instance in the DSL with:
+
+```ruby
+runner :desktop do
+  kind :cmux
+  socket_path "~/.local/state/cmux/cmux.sock"
+  socket_password_env "CMUX_SOCKET_PASSWORD"
+  window "window:1"
+end
+```
+
+`socket_path` maps to `CMUX_SOCKET_PATH`. `socket_password_env` names the
+environment variable from which Overwatch should read the socket password; it
+does not contain the password itself. `window` selects the window in which new
+workspaces are created. Together these fields distinguish multiple running cmux
+instances and windows on the same machine.
+
 Source: local `cmux --help`, `cmux new-workspace --help`, `cmux send --help`,
 and `cmux read-screen --help`; upstream [API docs](https://cmux.com/docs/api).
